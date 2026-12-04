@@ -1,26 +1,19 @@
 """Component to interface with various media players."""
-from __future__ import annotations
 
 from collections.abc import Mapping
 from typing import Any
 
-import voluptuous as vol
+import probatio
 
 from homeassistant.components.media_player import (
+    DOMAIN as MEDIA_PLAYER_DOMAIN,
     MediaPlayerDeviceClass,
     MediaPlayerEntity,
-)
-from homeassistant.components.media_player.const import (
-    DOMAIN as DOMAIN_MEDIA_PLAYER,
     MediaPlayerEntityFeature,
     MediaType,
 )
 from homeassistant.config_entries import ConfigEntry
-from homeassistant.const import (
-    CONF_NAME,
-    STATE_OFF,
-    STATE_ON,
-)
+from homeassistant.const import CONF_NAME, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
@@ -31,12 +24,12 @@ from .const import (
     ATTR_APP_LIST,
     ATTR_COMMAND,
     ATTR_COMMAND_LIST,
-    DATA_COORDINATOR,
     CONF_12H,
     CONF_EXT_SPEAKER,
     CONF_SOURCE,
     CONF_SOURCE_CONFIG,
     CONF_TIME_FORMAT,
+    DATA_COORDINATOR,
     DOMAIN,
     SERVICE_OPEN_APP,
     SERVICE_SEND_COMMAND,
@@ -44,21 +37,25 @@ from .const import (
 )
 
 SUPPORTED_FEATURES = (
-    MediaPlayerEntityFeature.PAUSE |
-    MediaPlayerEntityFeature.VOLUME_STEP |
-    MediaPlayerEntityFeature.VOLUME_MUTE |
-    MediaPlayerEntityFeature.VOLUME_SET |
-    MediaPlayerEntityFeature.PREVIOUS_TRACK |
-    MediaPlayerEntityFeature.NEXT_TRACK |
-    MediaPlayerEntityFeature.TURN_ON |
-    MediaPlayerEntityFeature.TURN_OFF |
-    MediaPlayerEntityFeature.SELECT_SOURCE |
-    MediaPlayerEntityFeature.PLAY |
-    MediaPlayerEntityFeature.STOP
+    MediaPlayerEntityFeature.PAUSE
+    | MediaPlayerEntityFeature.VOLUME_STEP
+    | MediaPlayerEntityFeature.VOLUME_MUTE
+    | MediaPlayerEntityFeature.VOLUME_SET
+    | MediaPlayerEntityFeature.PREVIOUS_TRACK
+    | MediaPlayerEntityFeature.NEXT_TRACK
+    | MediaPlayerEntityFeature.TURN_ON
+    | MediaPlayerEntityFeature.TURN_OFF
+    | MediaPlayerEntityFeature.SELECT_SOURCE
+    | MediaPlayerEntityFeature.PLAY
+    | MediaPlayerEntityFeature.STOP
 )
 
 
-async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, async_add_entities: entity_platform.AddEntitiesCallback) -> None:
+async def async_setup_entry(
+    hass: HomeAssistant,
+    config_entry: ConfigEntry,
+    async_add_entities: entity_platform.AddEntitiesCallback,
+) -> None:
     """Set up a Sony BRAVIA media player entity based on a config entry."""
     entry = hass.data[DOMAIN][config_entry.entry_id]
     coordinator = entry[DATA_COORDINATOR]
@@ -70,25 +67,34 @@ async def async_setup_entry(hass: HomeAssistant, config_entry: ConfigEntry, asyn
     platform.async_register_entity_service(
         SERVICE_OPEN_APP,
         {
-            vol.Required(ATTR_APP): cv.string,
+            probatio.Required(ATTR_APP): cv.string,
         },
         "open_app",
     )
     platform.async_register_entity_service(
         SERVICE_SEND_COMMAND,
         {
-            vol.Required(ATTR_COMMAND): cv.string,
+            probatio.Required(ATTR_COMMAND): cv.string,
         },
         "send_command",
     )
 
-    async_add_entities([SonyBraviaTelevision(coordinator, ext_speaker, source_config, time_format)], True)
+    async_add_entities(
+        [SonyBraviaTelevision(coordinator, ext_speaker, source_config, time_format)],
+        True,
+    )
 
 
 class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
     """Representation of a Sony TV."""
 
-    def __init__(self, coordinator: DataUpdateCoordinator, ext_speaker: bool, source_config: Mapping[str, str], time_format: str):
+    def __init__(
+        self,
+        coordinator: DataUpdateCoordinator,
+        ext_speaker: bool,
+        source_config: Mapping[str, str],
+        time_format: str,
+    ) -> None:
         """Initialize device."""
         super().__init__(coordinator)
         self._app_icon = None
@@ -97,7 +103,7 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
         self._playing = False
         self._source_config = source_config
         self._time_format = time_format
-        self._unique_id = f"{self.device.serial}-{DOMAIN_MEDIA_PLAYER}"
+        self._attr_unique_id = f"{self.device.serial}-{MEDIA_PLAYER_DOMAIN}"
 
     @property
     def conf_sources(self) -> Mapping[str, str] | None:
@@ -109,7 +115,9 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
         """Name of the current running app."""
         return self._apply_source_config_name(self.device.title)
 
-    def _apply_source_config(self, sources: Mapping[str, str]) -> Mapping[str, str] | None:
+    def _apply_source_config(
+        self, sources: Mapping[str, str]
+    ) -> Mapping[str, str] | None:
         if self._source_config:
             conf_sources = {}
             for source, uri in sources.items():
@@ -137,8 +145,7 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
                     hours -= 12
             elif hours == 0:
                 hours = 12
-            return "{}:{:02d} {}".format(hours, minutes, setting)
-#            return f"{hours}:{minutes} {setting}"
+            return f"{hours}:{minutes:02d} {setting}"
         return raw_time
 
     def _reset_app_info(self) -> None:
@@ -178,7 +185,7 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
         """ID of the current running app."""
         if self._app_title:
             return self._app_title
-        elif self.conf_title:
+        if self.conf_title:
             return None
         return SOURCE_APP
 
@@ -187,7 +194,7 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
         """Name of the current running app."""
         if self._app_title:
             return self._app_title
-        elif self.conf_title:
+        if self.conf_title:
             return None
         return SOURCE_APP
 
@@ -228,7 +235,7 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
         """Name of the current input source."""
         if self._app_title:
             return self._app_title
-        elif self.conf_title:
+        if self.conf_title:
             return self.conf_title
         return SOURCE_APP
 
@@ -249,16 +256,14 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
         Implemented by platform classes. Convention for attribute names
         is lowercase snake_case.
         """
-        attrs = super().state_attributes
-        if not attrs:
-            attrs = {}
+        attrs: dict[str, Any] = {}
 
         if self.device.is_on:
             if self.device.apps:
-                attrs[ATTR_APP_LIST] = sorted(list(self.device.apps.keys()))
+                attrs[ATTR_APP_LIST] = sorted(self.device.apps.keys())
 
             if self.device.commands:
-                attrs[ATTR_COMMAND_LIST] = sorted(list(self.device.commands.keys()))
+                attrs[ATTR_COMMAND_LIST] = sorted(self.device.commands.keys())
 
         return attrs
 
@@ -278,8 +283,8 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
 
     def set_volume_level(self, volume: float) -> None:
         """Set volume level, range 0..1."""
-        volume = str(int(round(volume * 100)))
-        setattr(self.device, "volume_level", volume)
+        volume = str(round(volume * 100))
+        self.device.volume = volume
 
     async def async_set_volume_level(self, volume: float) -> None:
         """Set volume level, range 0..1."""
@@ -288,19 +293,21 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
 
     def turn_on(self) -> None:
         """Turn the media player on."""
-        setattr(self.device, "power_status", True)
+        self.device.power_status = True
         self._reset_app_info()
 
-    async def async_turn_on(self, **kwargs) -> None:
+    async def async_turn_on(self, **_kwargs) -> None:
+        """Turn the media player on."""
         await super().async_turn_on()
         await self.coordinator.async_request_refresh()
 
     def turn_off(self) -> None:
         """Turn the media player off."""
-        setattr(self.device, "power_status", False)
+        self.device.power_status = False
         self._reset_app_info()
 
-    async def async_turn_off(self, **kwargs) -> None:
+    async def async_turn_off(self, **_kwargs) -> None:
+        """Turn the media player off."""
         await super().async_turn_off()
         await self.coordinator.async_request_refresh()
 
@@ -314,7 +321,7 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
 
     def mute_volume(self, mute: bool) -> None:
         """Mute the volume."""
-        setattr(self.device, "mute", bool(mute))
+        self.device.mute = bool(mute)
 
     async def async_mute_volume(self, mute: bool) -> None:
         """Mute the volume."""

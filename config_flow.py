@@ -1,7 +1,6 @@
-"""Config flow for the badnest component."""
-import logging
+"""Config flow for the Sony BRAVIA integration."""
 
-import voluptuous as vol
+import probatio
 
 from homeassistant import config_entries
 from homeassistant.const import CONF_HOST, CONF_NAME, CONF_SCAN_INTERVAL
@@ -17,32 +16,29 @@ from .const import (
     CONF_PSK,
     CONF_SAVE_RESPONSES,
     CONF_SOURCE,
-    CONF_SOURCE_LIST,
     CONF_SOURCE_CONFIG,
+    CONF_SOURCE_LIST,
     CONF_TIME_FORMAT,
     CONF_TIMEOUT,
     CONF_TITLE,
+    DATA_COORDINATOR,
     DEFAULT_EXT_SPEAKER,
-    DEFAULT_TIME_FORMAT,
     DEFAULT_SAVE_RESPONSES,
     DEFAULT_SCAN_INTERVAL,
+    DEFAULT_TIME_FORMAT,
     DEFAULT_TIMEOUT,
     DOMAIN,
     VALUES_SCAN_INTERVAL,
     VALUES_TIMEOUT,
-    DATA_COORDINATOR,
 )
-
-_LOGGER = logging.getLogger(__name__)
 
 
 class SonyBraviaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
-    """Total Connect config flow."""
+    """Sony BRAVIA config flow."""
 
     VERSION = 1
-    CONNECTION_CLASS = config_entries.CONN_CLASS_LOCAL_POLL
 
-    def __init__(self):
+    def __init__(self) -> None:
         """Initialize config flow."""
         self.client = None
         self.index = 0
@@ -51,7 +47,9 @@ class SonyBraviaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
     async def async_connect(self, host, psk):
         """Return true if the given username and password are valid."""
         self.client = SonyBraviaClient(host, psk)
-        system_info = await self.hass.async_add_executor_job(self.client.get_system_info)
+        system_info = await self.hass.async_add_executor_job(
+            self.client.get_system_info
+        )
         if system_info:
             name, model = system_info.get("name"), system_info.get("model")
             self.user_input[CONF_TITLE] = f"{name} {model} ({host})"
@@ -71,7 +69,9 @@ class SonyBraviaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 self.user_input[CONF_PSK] = user_input[CONF_PSK]
                 self.user_input[CONF_EXT_SPEAKER] = user_input[CONF_EXT_SPEAKER]
                 self.user_input[CONF_TIME_FORMAT] = user_input[CONF_TIME_FORMAT]
-                power_status = await self.hass.async_add_executor_job(self.client.get_power_status)
+                power_status = await self.hass.async_add_executor_job(
+                    self.client.get_power_status
+                )
                 if power_status == "active":
                     return await self.async_step_source_list()
                 return self.async_create_entry(
@@ -81,18 +81,23 @@ class SonyBraviaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="user",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_HOST): cv.string,
-                    vol.Required(CONF_PSK): cv.string,
-                    vol.Required(CONF_EXT_SPEAKER, default=DEFAULT_EXT_SPEAKER): cv.boolean,
-                    vol.Required(CONF_TIME_FORMAT, default=DEFAULT_TIME_FORMAT): vol.In([CONF_12H, CONF_24H]),
+                    probatio.Required(CONF_HOST): cv.string,
+                    probatio.Required(CONF_PSK): cv.string,
+                    probatio.Required(
+                        CONF_EXT_SPEAKER, default=DEFAULT_EXT_SPEAKER
+                    ): cv.boolean,
+                    probatio.Required(
+                        CONF_TIME_FORMAT, default=DEFAULT_TIME_FORMAT
+                    ): probatio.In([CONF_12H, CONF_24H]),
                 }
             ),
             errors=errors,
         )
 
     async def async_step_source_list(self, user_input=None):
+        """Config flow step to configure the input sources."""
         if user_input is not None:
             self.user_input[CONF_SOURCE_LIST] = user_input[CONF_SOURCE_LIST]
             return await self.async_step_source_config()
@@ -102,14 +107,17 @@ class SonyBraviaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         return self.async_show_form(
             step_id="source_list",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_SOURCE_LIST, default=source_names): cv.multi_select(source_names),
+                    probatio.Required(
+                        CONF_SOURCE_LIST, default=source_names
+                    ): cv.multi_select(source_names),
                 }
             ),
         )
 
     async def async_step_source_config(self, user_input=None):
+        """Config flow step to configure the input sources."""
         if user_input is not None:
             source_config = {
                 CONF_SOURCE: self.user_input[CONF_SOURCE_LIST][self.index],
@@ -121,17 +129,19 @@ class SonyBraviaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
         if self.index == len(self.user_input[CONF_SOURCE_LIST]):
             self.index = 0
-            return self.async_create_entry(title=self.user_input[CONF_TITLE], data=self.user_input)
-        elif self.index == 0:
+            return self.async_create_entry(
+                title=self.user_input[CONF_TITLE], data=self.user_input
+            )
+        if self.index == 0:
             self.user_input[CONF_SOURCE_CONFIG] = []
 
         source = self.user_input[CONF_SOURCE_LIST][self.index]
 
         return self.async_show_form(
             step_id="source_config",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_NAME, default=source): cv.string,
+                    probatio.Required(CONF_NAME, default=source): cv.string,
                 }
             ),
             description_placeholders={"source": source},
@@ -139,26 +149,35 @@ class SonyBraviaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
 
     @staticmethod
     @callback
-    def async_get_options_flow(config_entry):
-        """Eero options callback."""
-        return SonyBraviaOptionsFlow(config_entry)
+    def async_get_options_flow(_config_entry):
+        """Get the options flow."""
+        return SonyBraviaOptionsFlow()
 
 
 class SonyBraviaOptionsFlow(config_entries.OptionsFlow):
-    """Config flow options for Eero."""
+    """Sony BRAVIA options flow."""
 
-    def __init__(self, config_entry):
-        """Initialize Eero options flow."""
-        self.config_entry = config_entry
-        self.data = config_entry.data
+    def __init__(self) -> None:
+        """Initialize options flow."""
         self.device = None
         self.index = 0
-        self.options = config_entry.options
         self.user_input = {}
 
-    async def async_step_init(self, user_input=None):
+    @property
+    def data(self):
+        """Return the config entry data."""
+        return self.config_entry.data
+
+    @property
+    def options(self):
+        """Return the config entry options."""
+        return self.config_entry.options
+
+    async def async_step_init(self, _user_input=None):
         """Manage the options."""
-        self.device = self.hass.data[DOMAIN][self.config_entry.entry_id][DATA_COORDINATOR].data
+        self.device = self.hass.data[DOMAIN][self.config_entry.entry_id][
+            DATA_COORDINATOR
+        ].data
         return await self.async_step_basic()
 
     async def async_step_basic(self, user_input=None):
@@ -168,19 +187,27 @@ class SonyBraviaOptionsFlow(config_entries.OptionsFlow):
             self.user_input[CONF_TIME_FORMAT] = user_input[CONF_TIME_FORMAT]
             if self.device.is_on:
                 return await self.async_step_source_list()
-            elif self.show_advanced_options:
+            if self.show_advanced_options:
                 return await self.async_step_advanced()
             return self.async_create_entry(title="", data=self.user_input)
 
-        conf_ext_speaker = self.options.get(CONF_EXT_SPEAKER, self.data.get(CONF_EXT_SPEAKER, DEFAULT_EXT_SPEAKER))
-        conf_time_format = self.options.get(CONF_TIME_FORMAT, self.data.get(CONF_TIME_FORMAT, DEFAULT_TIME_FORMAT))
+        conf_ext_speaker = self.options.get(
+            CONF_EXT_SPEAKER, self.data.get(CONF_EXT_SPEAKER, DEFAULT_EXT_SPEAKER)
+        )
+        conf_time_format = self.options.get(
+            CONF_TIME_FORMAT, self.data.get(CONF_TIME_FORMAT, DEFAULT_TIME_FORMAT)
+        )
 
         return self.async_show_form(
             step_id="basic",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_EXT_SPEAKER, default=conf_ext_speaker): cv.boolean,
-                    vol.Required(CONF_TIME_FORMAT, default=conf_time_format): vol.In([CONF_12H, CONF_24H]),
+                    probatio.Required(
+                        CONF_EXT_SPEAKER, default=conf_ext_speaker
+                    ): cv.boolean,
+                    probatio.Required(
+                        CONF_TIME_FORMAT, default=conf_time_format
+                    ): probatio.In([CONF_12H, CONF_24H]),
                 }
             ),
         )
@@ -193,18 +220,23 @@ class SonyBraviaOptionsFlow(config_entries.OptionsFlow):
 
         source_names = list(self.device.sources.keys())
 
-        conf_source_list = self.options.get(CONF_SOURCE_LIST, self.data.get(CONF_SOURCE_LIST, source_names))
+        conf_source_list = self.options.get(
+            CONF_SOURCE_LIST, self.data.get(CONF_SOURCE_LIST, source_names)
+        )
 
         return self.async_show_form(
             step_id="source_list",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_SOURCE_LIST, default=conf_source_list): cv.multi_select(source_names),
+                    probatio.Required(
+                        CONF_SOURCE_LIST, default=conf_source_list
+                    ): cv.multi_select(source_names),
                 }
             ),
         )
 
     async def async_step_source_config(self, user_input=None):
+        """Configure the input sources."""
         if user_input is not None:
             source_config = {
                 CONF_SOURCE: self.user_input[CONF_SOURCE_LIST][self.index],
@@ -219,21 +251,22 @@ class SonyBraviaOptionsFlow(config_entries.OptionsFlow):
             if self.show_advanced_options:
                 return await self.async_step_advanced()
             return self.async_create_entry(title="", data=self.user_input)
-        elif self.index == 0:
+        if self.index == 0:
             self.user_input[CONF_SOURCE_CONFIG] = []
 
         source = self.user_input[CONF_SOURCE_LIST][self.index]
         conf_name = source
-        for conf in self.options.get(CONF_SOURCE_CONFIG, self.data.get(CONF_SOURCE_CONFIG, [])):
+        for conf in self.options.get(
+            CONF_SOURCE_CONFIG, self.data.get(CONF_SOURCE_CONFIG, [])
+        ):
             if source == conf[CONF_SOURCE]:
                 conf_name = conf[CONF_NAME]
 
-
         return self.async_show_form(
             step_id="source_config",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_NAME, default=conf_name): cv.string,
+                    probatio.Required(CONF_NAME, default=conf_name): cv.string,
                 }
             ),
             description_placeholders={"source": source},
@@ -247,17 +280,27 @@ class SonyBraviaOptionsFlow(config_entries.OptionsFlow):
             self.user_input[CONF_TIMEOUT] = user_input[CONF_TIMEOUT]
             return self.async_create_entry(title="", data=self.user_input)
 
-        default_save_responses = self.options.get(CONF_SAVE_RESPONSES, DEFAULT_SAVE_RESPONSES)
-        default_scan_interval = self.options.get(CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL)
+        default_save_responses = self.options.get(
+            CONF_SAVE_RESPONSES, DEFAULT_SAVE_RESPONSES
+        )
+        default_scan_interval = self.options.get(
+            CONF_SCAN_INTERVAL, DEFAULT_SCAN_INTERVAL
+        )
         default_timeout = self.options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
 
         return self.async_show_form(
             step_id="advanced",
-            data_schema=vol.Schema(
+            data_schema=probatio.Schema(
                 {
-                    vol.Required(CONF_SAVE_RESPONSES, default=default_save_responses): cv.boolean,
-                    vol.Required(CONF_SCAN_INTERVAL, default=default_scan_interval): vol.In(VALUES_SCAN_INTERVAL),
-                    vol.Required(CONF_TIMEOUT, default=default_timeout): vol.In(VALUES_TIMEOUT),
+                    probatio.Required(
+                        CONF_SAVE_RESPONSES, default=default_save_responses
+                    ): cv.boolean,
+                    probatio.Required(
+                        CONF_SCAN_INTERVAL, default=default_scan_interval
+                    ): probatio.In(VALUES_SCAN_INTERVAL),
+                    probatio.Required(
+                        CONF_TIMEOUT, default=default_timeout
+                    ): probatio.In(VALUES_TIMEOUT),
                 }
             ),
         )

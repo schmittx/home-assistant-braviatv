@@ -1,11 +1,13 @@
-"""Sony Bravia Client"""
-import datetime
+"""Sony Bravia Client."""
+
+import datetime as dt
 import json
-import os
-import requests
+from pathlib import Path
 import socket
 import struct
 import time
+
+import requests
 
 from .const import (
     IRCC_DATA,
@@ -22,9 +24,11 @@ class SonyBraviaException(Exception):
     """Raised when an update has failed."""
 
 
-class SonyBraviaClient(object):
+class SonyBraviaClient:
+    """Sony Bravia Client."""
 
-    def __init__(self, host, psk, save_location=None):
+    def __init__(self, host, psk, save_location=None) -> None:
+        """Initialize."""
         self.host = host
         self.psk = psk
         self.data = {}
@@ -33,11 +37,13 @@ class SonyBraviaClient(object):
 
     @property
     def auth_header(self):
+        """Return the auth header."""
         return {"X-Auth-PSK": self.psk}
 
     def send_ircc(self, code):
+        """Send an IRCC command."""
         if code is None:
-            return
+            return None
         try:
             response = requests.post(
                 url=f"http://{self.host}/sony/IRCC",
@@ -45,14 +51,16 @@ class SonyBraviaClient(object):
                 headers={**self.auth_header, **IRCC_HEADERS},
                 timeout=TIMEOUT,
             )
-        except (requests.exceptions.HTTPError, requests.exceptions.Timeout, Exception) as exception_instance:
-            raise SonyBraviaException(f"HTTPError: {str(exception_instance)}")
+        except requests.exceptions.RequestException as exception_instance:
+            raise SonyBraviaException(
+                f"HTTPError: {exception_instance}"
+            ) from exception_instance
         else:
-            content = response.content
-            return content
+            return response.content
 
     def send_json(self, endpoint, method, id, params, version):
-        data = dict(method=method, id=id, params=params, version=version)
+        """Send a JSON command."""
+        data = {"method": method, "id": id, "params": params, "version": version}
         try:
             response = requests.post(
                 url=f"http://{self.host}/sony/{endpoint}",
@@ -60,33 +68,45 @@ class SonyBraviaClient(object):
                 headers=self.auth_header,
                 timeout=TIMEOUT,
             )
-        except (requests.exceptions.HTTPError, requests.exceptions.Timeout, Exception) as exception_instance:
-            raise SonyBraviaException(f"HTTPError: {str(exception_instance)}")
+        except requests.exceptions.RequestException as exception_instance:
+            raise SonyBraviaException(
+                f"HTTPError: {exception_instance}"
+            ) from exception_instance
         else:
             response = json.loads(response.content.decode("utf-8"))
             if "error" in response:
-                raise SonyBraviaException(f"Invalid response: {response},\nendpoint: {endpoint},\nmethod: {method},\nparams: {params},\ndata: {data}")
+                raise SonyBraviaException(
+                    f"Invalid response: {response},\nendpoint: {endpoint},\nmethod: {method},\nparams: {params},\ndata: {data}"
+                )
             self.save_response(response=response, name=method)
             return response
 
     def define_end_time(self, tm, secs):
-        fulldate = datetime.datetime(100, 1, 1, tm.hour, tm.minute, tm.second)
-        fulldate = fulldate + datetime.timedelta(seconds=secs)
+        """Define the end time."""
+        fulldate = dt.datetime(100, 1, 1, tm.hour, tm.minute, tm.second)
+        fulldate = fulldate + dt.timedelta(seconds=secs)
         return fulldate.time()
 
     def save_response(self, response, name="response"):
+        """Save the response to a file."""
         if self.save_location and response:
-            if not os.path.isdir(self.save_location):
-                os.mkdir(self.save_location)
+            save_dir = Path(self.save_location)
+            save_dir.mkdir(exist_ok=True)
             name = name.replace("/", "_").replace(".", "_")
-            with open(f"{self.save_location}/{name}.json", "w") as file:
-                json.dump(response, file, default=lambda o: "not-serializable", indent=4, sort_keys=True)
-            file.close()
+            with (save_dir / f"{name}.json").open("w", encoding="utf-8") as file:
+                json.dump(
+                    response,
+                    file,
+                    default=lambda _: "not-serializable",
+                    indent=4,
+                    sort_keys=True,
+                )
 
     def update(self):
+        """Update the data."""
         try:
             if time.time() - self.last_update_timestamp <= MINIMUM_UPDATE_INTERVAL:
-                return self.data
+                return SonyBraviaDevice(self, self.data)
 
             self.data["power_status"] = self.get_power_status()
 
@@ -114,6 +134,7 @@ class SonyBraviaClient(object):
         return SonyBraviaDevice(self, self.data)
 
     def get_apps(self):
+        """Get the apps."""
         _apps = []
         response = self.send_json(
             endpoint="appControl",
@@ -137,6 +158,7 @@ class SonyBraviaClient(object):
         return apps
 
     def get_commands(self):
+        """Get the commands."""
         _commands = []
         response = self.send_json(
             endpoint="system",
@@ -154,6 +176,7 @@ class SonyBraviaClient(object):
         return commands
 
     def get_interface_info(self):
+        """Get the interface information."""
         interface_info = {}
         response = self.send_json(
             endpoint="system",
@@ -167,6 +190,7 @@ class SonyBraviaClient(object):
         return interface_info
 
     def get_playing_info(self):
+        """Get the playing information."""
         playing_info = {}
         response = self.send_json(
             endpoint="avContent",
@@ -180,6 +204,7 @@ class SonyBraviaClient(object):
         return playing_info
 
     def get_playing_time(self, playing_info):
+        """Get the playing time."""
         # startdatetime format 2017-03-24T00:00:00+0100
         playing_time = {}
         start_date_time = playing_info.get("startDateTime")
@@ -187,16 +212,15 @@ class SonyBraviaClient(object):
         if start_date_time and duration:
             start_date_time = start_date_time[:19]
 
-            start = datetime.datetime.strptime(
-                start_date_time, "%Y-%m-%dT%H:%M:%S"
-            ).time()
+            start = dt.datetime.strptime(start_date_time, "%Y-%m-%dT%H:%M:%S").time()
             end = self.define_end_time(start, duration)
             start_time = start.strftime("%H:%M")
             end_time = end.strftime("%H:%M")
-            playing_time = dict(start_time=start_time, end_time=end_time)
+            playing_time = {"start_time": start_time, "end_time": end_time}
         return playing_time
 
     def get_power_status(self):
+        """Get the power status."""
         power_status = None
         response = self.send_json(
             endpoint="system",
@@ -210,12 +234,13 @@ class SonyBraviaClient(object):
         return power_status
 
     def get_sources(self):
+        """Get the sources."""
         _sources = []
         response = self.send_json(
             endpoint="avContent",
             method="getSourceList",
             id=1,
-            params=[dict(scheme="tv")],
+            params=[{"scheme": "tv"}],
             version="1.0",
         )
         if not response.get("error"):
@@ -236,7 +261,7 @@ class SonyBraviaClient(object):
             endpoint="avContent",
             method="getSourceList",
             id=1,
-            params=[dict(scheme="extInput")],
+            params=[{"scheme": "extInput"}],
             version="1.0",
         )
         if not response.get("error"):
@@ -265,9 +290,9 @@ class SonyBraviaClient(object):
             _input_labels.extend(response.get("result")[0])
 
         input_labels = {}
-        for input in _input_labels:
-            if input["label"]:
-                input_labels[input["title"]] = input["label"]
+        for input_label in _input_labels:
+            if input_label["label"]:
+                input_labels[input_label["title"]] = input_label["label"]
 
         sources = {}
         for source in _sources:
@@ -277,6 +302,7 @@ class SonyBraviaClient(object):
         return sources
 
     def get_system_info(self):
+        """Get the system information."""
         system_info = {}
         response = self.send_json(
             endpoint="system",
@@ -290,6 +316,7 @@ class SonyBraviaClient(object):
         return system_info
 
     def get_volume_info(self):
+        """Get the volume information."""
         volume_info = {}
         response = self.send_json(
             endpoint="audio",
@@ -306,6 +333,7 @@ class SonyBraviaClient(object):
         return volume_info
 
     def wake_on_lan(self, mac_address):
+        """Wake on LAN."""
         if mac_address:
             addr_byte = mac_address.split(":")
             hw_addr = struct.pack(

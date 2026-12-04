@@ -1,4 +1,5 @@
 """Constants used by the Sony TV component."""
+
 ATTR_APP = "app"
 ATTR_APP_LIST = "app_list"
 ATTR_COMMAND = "command"
@@ -40,7 +41,7 @@ VALUES_SCAN_INTERVAL = [30, 60, 120, 300, 600]
 VALUES_TIMEOUT = [10, 15, 30, 45, 60]
 
 DEFAULT_EXT_SPEAKER = False
-DEFAULT_SAVE_LOCATION = f"/config/custom_components/{DOMAIN}/client/responses"
+DEFAULT_SAVE_LOCATION = f"custom_components/{DOMAIN}/client/responses"
 DEFAULT_SAVE_RESPONSES = False
 DEFAULT_SCAN_INTERVAL = VALUES_SCAN_INTERVAL[0]
 DEFAULT_TIME_FORMAT = CONF_24H

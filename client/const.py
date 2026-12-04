@@ -1,6 +1,6 @@
-"""Sony Bravia Client"""
-IRCC_DATA = (
-"""
+"""Sony Bravia Client."""
+
+IRCC_DATA = """
 <s:Envelope
     xmlns:s="http://schemas.xmlsoap.org/soap/envelope/"
     s:encodingStyle="http://schemas.xmlsoap.org/soap/encoding/">
@@ -11,7 +11,6 @@ IRCC_DATA = (
     </s:Body>
 </s:Envelope>
 """
-)
 
 IRCC_HEADERS = {
     "SOAPACTION": '"urn:schemas-sony-com:service:IRCC:1#X_SendIRCC"',
