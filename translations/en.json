@@ -68,5 +68,10 @@
                 "title": "Advanced options"
             }
         }
+    },
+    "exceptions": {
+        "unknown_command": {
+            "message": "The TV does not support the command {command}."
+        }
     }
 }

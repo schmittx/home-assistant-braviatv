@@ -15,6 +15,7 @@ from homeassistant.components.media_player import (
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import CONF_NAME, STATE_OFF, STATE_ON
 from homeassistant.core import HomeAssistant
+from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv, entity_platform
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator
 
@@ -277,7 +278,7 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
     @property
     def volume_level(self) -> float | None:
         """Volume level of the media player (0..1)."""
-        if self.device.volume:
+        if self.device.volume is not None:
             return int(self.device.volume) / 100
         return None
 
@@ -369,4 +370,10 @@ class SonyBraviaTelevision(MediaPlayerEntity, SonyBraviaEntity):
 
     def send_command(self, command: str) -> None:
         """Send a command to the media player."""
+        if command not in self.device.commands:
+            raise ServiceValidationError(
+                translation_domain=DOMAIN,
+                translation_key="unknown_command",
+                translation_placeholders={"command": command},
+            )
         self.device.send_command(self.device.commands[command])
